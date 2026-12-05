@@ -242,7 +242,6 @@ jobs:
           sha256sum "$RUNNER_TEMP/disc/sys/main.dol"
 
       - name: Build AnimalParade.apk
-        env:
         run: |
           "$PKG_ROOT/build-android.sh" --no-install --disc "$RUNNER_TEMP/disc"
           cp "$PKG_ROOT/AnimalParade.apk" "$GITHUB_WORKSPACE/AnimalParade.apk"
