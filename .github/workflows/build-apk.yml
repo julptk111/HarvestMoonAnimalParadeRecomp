@@ -100,8 +100,7 @@ jobs:
           bash "$WIICOMPILED/Launcher/Prepare-NativePrebuilt.sh" --arch x86_64
 
           dotnet publish "$WIICOMPILED/translator/src/Translator.Cli/Translator.Cli.csproj" \
-            -c Release -r linux-x64 --self-contained true \
-            -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true \
+            -c Release -r linux-x64 --no-self-contained \
             -p:DebugType=None -o "$PUBLISH/translator"
 
           nodtool=$(dotnet run --project "$WIICOMPILED/Launcher/WiiCompiled.Setup.Common.Cli" -c Release -- --workspace "$WIICOMPILED" | tail -n 1)
@@ -199,7 +198,7 @@ jobs:
           mkdir -p "$PKG_ROOT/Toolkit/translator" "$PKG_ROOT/Android/BuildWorkspace/projects" "$PKG_ROOT/Android/BuildWorkspace/Dependencies" "$PKG_ROOT/Android/platform-tools"
 
           cp -a "$WIICOMPILED/Launcher/artifacts/portable-tools/toolchain-x86_64" "$PKG_ROOT/Toolkit/toolchain"
-          cp "$PUBLISH/translator/Translator.Cli" "$PKG_ROOT/Toolkit/translator/"
+          cp -a "$PUBLISH/translator/." "$PKG_ROOT/Toolkit/translator/"
           cp "$PUBLISH/nodtool" "$PKG_ROOT/Toolkit/nodtool"
 
           bash packaging/android/prune-ndk.sh "$NDK" "$PKG_ROOT/Android/ndk" linux-x86_64
