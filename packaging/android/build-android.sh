@@ -135,7 +135,7 @@ if [[ ! -f "$build/CMakeCache.txt" ]]; then
     "$cmake" -S "$workspace/runtime" -B "$build" -G Ninja \
         -DCMAKE_MAKE_PROGRAM="$ninja" \
         -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-        -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static \
+        -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
         -DCMAKE_BUILD_TYPE=Release \
         -DFETCHCONTENT_BASE_DIR="$workspace/Dependencies" -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
         -DMKW_ANDROID_NOD_DIR="$android/nod" \

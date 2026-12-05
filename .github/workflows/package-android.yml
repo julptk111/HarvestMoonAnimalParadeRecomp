@@ -110,7 +110,7 @@ jobs:
           mapfile -t extra < <(grep -v '^[[:space:]]*$' packaging/android/configure-flags.txt)
           cmake -S "$WIICOMPILED/runtime" -B "$RUNNER_TEMP/android-build" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
             -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$DEPS" \
             -DMKW_BUILD_PRODUCTS=OFF "${extra[@]}"
           ls "$DEPS"
@@ -144,7 +144,7 @@ jobs:
           find "$sdl_java" "$WIICOMPILED/aurora-main/platforms/android/java" android/java -name '*.java' > "$shell/sources.txt"
           javac -source 1.8 -target 1.8 -Xlint:-options -encoding UTF-8 -bootclasspath "$ANDROID_JAR" \
             -d "$shell/classes" "@$shell/sources.txt"
-          "$BUILD_TOOLS/d8" --release --min-api 30 --lib "$ANDROID_JAR" --output "$shell/dex" \
+          "$BUILD_TOOLS/d8" --release --min-api 29 --lib "$ANDROID_JAR" --output "$shell/dex" \
             $(find "$shell/classes" -name '*.class')
           # VERSION 1.2.3 with android/BUILD 4 is versionCode 1020304 and versionName "1.2.3 (4)":
           # an app rebuilt for the same version (BUILD one higher) installs over the last one and
@@ -184,7 +184,7 @@ jobs:
           echo test > "$check/game/wii_bootstrap/file.txt"
           dotnet run --project tools/ApkPack -c Release -- --shell "$SHELL_APK" --lib "arm64-v8a=$check/libmain.so" \
             --assets "$check/game" --key "$check/key.pfx" --out "$check/check.apk"
-          "$BUILD_TOOLS/apksigner" verify --verbose --min-sdk-version 30 "$check/check.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose --min-sdk-version 29 "$check/check.apk"
           "$BUILD_TOOLS/zipalign" -c -v 4 "$check/check.apk" | tail -n 3
           # The launcher stays in the app next to the game.
           unzip -l "$check/check.apk" | grep -E 'lib/arm64-v8a/(libmain|liblauncher)\.so|assets/launcher/(index\.html|launcher\.js)'
@@ -349,7 +349,7 @@ jobs:
           mapfile -t extra < <(grep -v '^[[:space:]]*$' "$ADDON/Android/configure-flags.txt" | tr -d '\r')
           cmake -S "$workspace/runtime" -B "$workspace/build-check" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ADDON/Android/ndk/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
             -DCMAKE_BUILD_TYPE=Release \
             -DFETCHCONTENT_BASE_DIR="$workspace/Dependencies" -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
             -DMKW_ANDROID_NOD_DIR="$ADDON/Android/nod" -DMKW_BUILD_PRODUCTS=OFF "${extra[@]}"
