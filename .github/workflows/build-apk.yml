@@ -220,6 +220,7 @@ jobs:
 
           cp "$SHELL_APK" "$PKG_ROOT/Android/"
           cp -a "$RUNNER_TEMP/nod-android" "$PKG_ROOT/Android/nod"
+          cp -f "$RUNNER_TEMP/android-ext-libs/lib/libbz2.a" "$RUNNER_TEMP/android-ext-libs/lib/liblzma.a" "$PKG_ROOT/Android/nod/lib/"
           cp packaging/android/configure-flags.txt "$PKG_ROOT/Android/"
           echo "v$(tr -d '[:space:]' < VERSION)" > "$PKG_ROOT/Android/version.txt"
 
@@ -234,6 +235,8 @@ jobs:
           sha256sum "$RUNNER_TEMP/disc/sys/main.dol"
 
       - name: Build AnimalParade.apk
+        env:
+          CMAKE_SHARED_LINKER_FLAGS: "-L$PKG_ROOT/Android/nod/lib -Wl,-Bstatic -lbz2 -llzma -Wl,-Bdynamic"
         run: |
           "$PKG_ROOT/build-android.sh" --no-install --disc "$RUNNER_TEMP/disc"
           cp "$PKG_ROOT/AnimalParade.apk" "$GITHUB_WORKSPACE/AnimalParade.apk"
