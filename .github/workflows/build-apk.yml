@@ -2,11 +2,6 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
-    inputs:
-      main_dol_url:
-        description: "Direct URL to main.dol (optional if MAIN_DOL_B64 secret is set)"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -38,20 +33,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build cmake p7zip-full
 
-      - name: Prepare disc stub with main.dol
-        env:
-          MAIN_DOL_B64: ${{ secrets.MAIN_DOL_B64 }}
-          MAIN_DOL_URL: ${{ inputs.main_dol_url }}
+      - name: Prepare disc folder from orig/RBIEE9/main.dol
         run: |
+          test -f orig/RBIEE9/main.dol
           mkdir -p "$RUNNER_TEMP/disc/sys" "$RUNNER_TEMP/disc/files"
-          if [[ -n "$MAIN_DOL_B64" ]]; then
-            echo "$MAIN_DOL_B64" | base64 -d > "$RUNNER_TEMP/disc/sys/main.dol"
-          elif [[ -n "$MAIN_DOL_URL" ]]; then
-            curl -fsSL "$MAIN_DOL_URL" -o "$RUNNER_TEMP/disc/sys/main.dol"
-          else
-            echo "Provide MAIN_DOL_B64 secret or main_dol_url input." >&2
-            exit 1
-          fi
+          cp orig/RBIEE9/main.dol "$RUNNER_TEMP/disc/sys/main.dol"
           sha256sum "$RUNNER_TEMP/disc/sys/main.dol"
 
       - name: Run Android packaging script
