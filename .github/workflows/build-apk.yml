@@ -10,11 +10,26 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  WIICOMPILED_URL: https://github.com/patchzyy/wiicompiled.git
+  WIICOMPILED_COMMIT: 27ff3b03fd5c88e783a8b6f4d821b38e3b091297
+  NDK_VERSION: 29.0.14206865
+  BUILD_TOOLS_VERSION: 34.0.0
+  ANDROID_PLATFORM: android-34
+  NOD_VERSION: v2.0.0-alpha.12
+
 jobs:
   build-apk:
     name: Build AnimalParade.apk
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
+    env:
+      WIICOMPILED: ${{ github.workspace }}/../wc
+      LAYER: ${{ github.workspace }}/../layer
+      DEPS: ${{ github.workspace }}/../deps
+      COMMON: ${{ github.workspace }}/../common
+      PKG_ROOT: ${{ github.workspace }}/../pkg-out
+      PUBLISH: ${{ github.workspace }}/../publish
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,10 +43,156 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Install build dependencies
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install system build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build cmake p7zip-full
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git pkg-config ninja-build cmake p7zip-full rustc cargo \
+            libasound2-dev libpulse-dev libaudio-dev libfribidi-dev libjack-dev libsndio-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            libthai-dev libusb-1.0-0-dev libpipewire-0.3-dev libwayland-dev libdecor-0-dev \
+            liburing-dev
+
+      - name: Download WiiCompiled and apply patches
+        run: |
+          git init "$WIICOMPILED"
+          git -C "$WIICOMPILED" remote add origin "$WIICOMPILED_URL"
+          git -C "$WIICOMPILED" fetch --depth 1 origin "$WIICOMPILED_COMMIT"
+          git -C "$WIICOMPILED" checkout --detach FETCH_HEAD
+          git -C "$WIICOMPILED" submodule update --init --recursive
+
+          for patch in skip-calls-outside-ram foreign-game-addresses foreign-game-translator runtime-msaa runtime-nand-android runtime-android-menu runtime-discord-presence-off runtime-memfd-android29; do
+            git -C "$WIICOMPILED" apply --verbose "$GITHUB_WORKSPACE/patches/wiicompiled/$patch.patch"
+          done
+          for patch in aurora-storage-buffer aurora-overrun-layout aurora-interpolation-30fps aurora-wide-picture aurora-thread-load aurora-readback-wait aurora-fifo-batches aurora-copy-filter aurora-wide-finite aurora-msaa-depth-copies aurora-msaa-d3d12; do
+            git -C "$WIICOMPILED/aurora-main" apply --verbose "$GITHUB_WORKSPACE/patches/wiicompiled/$patch.patch"
+          done
+
+      - name: Export WiiCompiled native layer
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt
+          python tools/export_wiicompiled_layer.py --wiicompiled "$WIICOMPILED" --out "$LAYER"
+          project="$WIICOMPILED/projects/animal-parade"
+          mkdir -p "$project/native"
+          cp wiicompiled/RBIEE9.yml "$project/recomp.yml"
+          cp wiicompiled/RBIEE9-MAP.txt "$project/MAP.txt"
+          cp "$LAYER/native/natives.cpp" "$project/native/"
+          cp "$LAYER"/guest_abi/*.inc "$WIICOMPILED/runtime/include/guest_abi/"
+
+      - name: Install Android SDK, NDK, build-tools, and platform
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;$NDK_VERSION" "build-tools;$BUILD_TOOLS_VERSION" "platforms;$ANDROID_PLATFORM" > /dev/null
+          echo "NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar" >> "$GITHUB_ENV"
+
+      - name: Prepare portable tools, precompiled archives, translator, and nodtool
+        run: |
+          bash "$WIICOMPILED/Launcher/prepare-portable-tools.sh" --arch x64
+          bash "$WIICOMPILED/Launcher/Prepare-NativePrebuilt.sh" --arch x64
+
+          dotnet publish "$WIICOMPILED/translator/src/Translator.Cli/Translator.Cli.csproj" \
+            -c Release -r linux-x64 --self-contained true \
+            -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true \
+            -p:DebugType=None -o "$PUBLISH/translator"
+
+          nodtool=$(dotnet run --project "$WIICOMPILED/Launcher/WiiCompiled.Setup.Common.Cli" -c Release -- --workspace "$WIICOMPILED" | tail -n 1)
+          test -x "$nodtool"
+          cp "$nodtool" "$PUBLISH/nodtool"
+
+      - name: Configure runtime dependencies and build nod for Android
+        run: |
+          mapfile -t extra < <(grep -v '^[[:space:]]*$' packaging/android/configure-flags.txt)
+          cmake -S "$WIICOMPILED/runtime" -B "$RUNNER_TEMP/android-build" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_BASE_DIR="$DEPS" \
+            -DMKW_BUILD_PRODUCTS=OFF "${extra[@]}"
+
+          rustup target add aarch64-linux-android
+          git clone --depth 1 --branch "$NOD_VERSION" https://github.com/encounter/nod.git "$RUNNER_TEMP/nod"
+          bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android30-clang"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android30-clang"
+          export CXX_aarch64_linux_android="$bin/aarch64-linux-android30-clang++"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          cargo build --manifest-path "$RUNNER_TEMP/nod/Cargo.toml" --release --target aarch64-linux-android -p nod-ffi
+          mkdir -p "$RUNNER_TEMP/nod-android/include" "$RUNNER_TEMP/nod-android/lib"
+          cp "$RUNNER_TEMP/nod/nod-ffi/include/nod.h" "$RUNNER_TEMP/nod-android/include/"
+          cp "$RUNNER_TEMP/nod/target/aarch64-linux-android/release/libnod.a" "$RUNNER_TEMP/nod-android/lib/"
+
+      - name: Build Android shell APK
+        run: |
+          shell="$RUNNER_TEMP/shell"
+          mkdir -p "$shell/classes" "$shell/dex"
+          sdl_java="$DEPS/sdl-src/android-project/app/src/main/java"
+          find "$sdl_java" "$WIICOMPILED/aurora-main/platforms/android/java" android/java -name '*.java' > "$shell/sources.txt"
+          javac -source 1.8 -target 1.8 -Xlint:-options -encoding UTF-8 -bootclasspath "$ANDROID_JAR" \
+            -d "$shell/classes" "@$shell/sources.txt"
+          "$BUILD_TOOLS/d8" --release --min-api 29 --lib "$ANDROID_JAR" --output "$shell/dex" \
+            $(find "$shell/classes" -name '*.class')
+
+          version=$(tr -d '[:space:]' < VERSION)
+          build=$(tr -d '[:space:]' < android/BUILD)
+          IFS=. read -r major minor patch <<< "$version"
+          code=$(( (major * 10000 + minor * 100 + patch) * 100 + build ))
+          sed -e "s/@VERSION_CODE@/$code/" -e "s/@VERSION_NAME@/$version ($build)/" android/AndroidManifest.xml > "$shell/AndroidManifest.xml"
+          "$BUILD_TOOLS/aapt2" compile --dir android/res -o "$shell/res.zip"
+          "$BUILD_TOOLS/aapt2" link -o "$shell/AnimalParade-shell.apk" -I "$ANDROID_JAR" \
+            --manifest "$shell/AndroidManifest.xml" "$shell/res.zip"
+          (cd "$shell/dex" && zip -q "$shell/AnimalParade-shell.apk" classes.dex)
+
+          mkdir -p "$shell/apk/lib/arm64-v8a" "$shell/apk/assets"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang++" -std=c++17 -O2 \
+            -ffunction-sections -fdata-sections -shared -fPIC -static-libstdc++ -s \
+            -Wl,--gc-sections -Wl,--no-undefined -Wl,-z,max-page-size=16384 \
+            -o "$shell/apk/lib/arm64-v8a/liblauncher.so" launcher/host/launcher_core.cpp launcher/host/launcher_android.cpp
+          cp -R launcher/web "$shell/apk/assets/launcher"
+          (cd "$shell/apk" && zip -qrD "$shell/AnimalParade-shell.apk" lib assets)
+          echo "SHELL_APK=$shell/AnimalParade-shell.apk" >> "$GITHUB_ENV"
+
+      - name: Assemble combined package directory for build-android.sh
+        run: |
+          rm -rf "$PKG_ROOT"
+          mkdir -p "$PKG_ROOT/Toolkit/translator" "$PKG_ROOT/Android/BuildWorkspace/projects" "$PKG_ROOT/Android/BuildWorkspace/Dependencies" "$PKG_ROOT/Android/platform-tools"
+
+          cp -a "$WIICOMPILED/Launcher/artifacts/portable-tools/toolchain-x64" "$PKG_ROOT/Toolkit/toolchain"
+          cp "$PUBLISH/translator/Translator.Cli" "$PKG_ROOT/Toolkit/translator/"
+          cp "$PUBLISH/nodtool" "$PKG_ROOT/Toolkit/nodtool"
+
+          bash packaging/android/prune-ndk.sh "$NDK" "$PKG_ROOT/Android/ndk" linux-x86_64
+          cp "$ANDROID_HOME/platform-tools/"{adb,NOTICE.txt} "$PKG_ROOT/Android/platform-tools/"
+
+          dotnet publish tools/ApkPack/ApkPack.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:PublishTrimmed=true -p:DebugType=None -o "$PKG_ROOT/Android/ApkPack"
+
+          cp -a "$WIICOMPILED/runtime" "$PKG_ROOT/Android/BuildWorkspace/runtime"
+          rm -rf "$PKG_ROOT/Android/BuildWorkspace/runtime/build"
+          cp -a "$WIICOMPILED/aurora-main" "$PKG_ROOT/Android/BuildWorkspace/aurora-main"
+          rm -rf "$PKG_ROOT/Android/BuildWorkspace/aurora-main/.git"
+          cp -a "$WIICOMPILED/projects/animal-parade" "$PKG_ROOT/Android/BuildWorkspace/projects/animal-parade"
+
+          for source in "$DEPS"/*-src; do
+            cp -a "$source" "$PKG_ROOT/Android/BuildWorkspace/Dependencies/"
+            rm -rf "$PKG_ROOT/Android/BuildWorkspace/Dependencies/$(basename "$source")/.git"
+          done
+
+          cp "$SHELL_APK" "$PKG_ROOT/Android/"
+          cp -a "$RUNNER_TEMP/nod-android" "$PKG_ROOT/Android/nod"
+          cp packaging/android/configure-flags.txt "$PKG_ROOT/Android/"
+          echo "v$(tr -d '[:space:]' < VERSION)" > "$PKG_ROOT/Android/version.txt"
+
+          cp packaging/android/build-android.sh "$PKG_ROOT/build-android.sh"
+          chmod +x "$PKG_ROOT/build-android.sh"
 
       - name: Prepare disc folder from orig/RBIEE9/main.dol
         run: |
@@ -40,14 +201,15 @@ jobs:
           cp orig/RBIEE9/main.dol "$RUNNER_TEMP/disc/sys/main.dol"
           sha256sum "$RUNNER_TEMP/disc/sys/main.dol"
 
-      - name: Run Android packaging script
+      - name: Build AnimalParade.apk
         run: |
-          chmod +x packaging/android/build-android.sh
-          ./packaging/android/build-android.sh --no-install --disc "$RUNNER_TEMP/disc"
+          "$PKG_ROOT/build-android.sh" --no-install --disc "$RUNNER_TEMP/disc"
+          cp "$PKG_ROOT/AnimalParade.apk" "$GITHUB_WORKSPACE/AnimalParade.apk"
+          ls -lh "$GITHUB_WORKSPACE/AnimalParade.apk"
 
       - uses: actions/upload-artifact@v7
         with:
           name: AnimalParade-apk
-          path: packaging/android/AnimalParade.apk
+          path: AnimalParade.apk
           if-no-files-found: error
           retention-days: 14
