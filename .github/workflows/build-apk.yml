@@ -133,21 +133,21 @@ jobs:
           mkdir -p "$DEPS_AARCH64/src" "$DEPS_AARCH64/lib" "$DEPS_AARCH64/include"
 
           # Build libbz2.a
-          curl -fsSL "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz" -o "$DEPS_AARCH64/src/bzip2.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz" -o "$DEPS_AARCH64/src/bzip2.tar.gz"
           tar -xzf "$DEPS_AARCH64/src/bzip2.tar.gz" -C "$DEPS_AARCH64/src"
           make -C "$DEPS_AARCH64/src/bzip2-1.0.8" -j"$(nproc)" CC="$CC" AR="$AR" RANLIB="$RANLIB" CFLAGS="-O2 -fPIC" libbz2.a
           cp "$DEPS_AARCH64/src/bzip2-1.0.8/libbz2.a" "$DEPS_AARCH64/lib/"
           cp "$DEPS_AARCH64/src/bzip2-1.0.8/bzlib.h" "$DEPS_AARCH64/include/"
 
           # Build libzstd.a
-          curl -fsSL "https://github.com/facebook/zstd/releases/download/v1.5.6/zstd-1.5.6.tar.gz" -o "$DEPS_AARCH64/src/zstd.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/facebook/zstd/releases/download/v1.5.6/zstd-1.5.6.tar.gz" -o "$DEPS_AARCH64/src/zstd.tar.gz"
           tar -xzf "$DEPS_AARCH64/src/zstd.tar.gz" -C "$DEPS_AARCH64/src"
           make -C "$DEPS_AARCH64/src/zstd-1.5.6/lib" -j"$(nproc)" CC="$CC" AR="$AR" RANLIB="$RANLIB" CFLAGS="-O2 -fPIC" libzstd.a
           cp "$DEPS_AARCH64/src/zstd-1.5.6/lib/libzstd.a" "$DEPS_AARCH64/lib/"
           cp "$DEPS_AARCH64/src/zstd-1.5.6/lib/zstd.h" "$DEPS_AARCH64/include/"
 
           # Build liblzma.a (xz)
-          curl -fsSL "https://github.com/tukaani-project/xz/releases/download/v5.6.3/xz-5.6.3.tar.gz" -o "$DEPS_AARCH64/src/xz.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/tukaani-project/xz/releases/download/v5.6.3/xz-5.6.3.tar.gz" -o "$DEPS_AARCH64/src/xz.tar.gz"
           tar -xzf "$DEPS_AARCH64/src/xz.tar.gz" -C "$DEPS_AARCH64/src"
           (
             cd "$DEPS_AARCH64/src/xz-5.6.3"
