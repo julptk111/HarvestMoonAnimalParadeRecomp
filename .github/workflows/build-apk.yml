@@ -236,7 +236,7 @@ jobs:
 
       - name: Build AnimalParade.apk
         env:
-          CMAKE_SHARED_LINKER_FLAGS: "-L$PKG_ROOT/Android/nod/lib -Wl,-Bstatic -lbz2 -llzma -Wl,-Bdynamic"
+          CMAKE_SHARED_LINKER_FLAGS: "-Wl,--start-group $PKG_ROOT/Android/nod/lib/libbz2.a $PKG_ROOT/Android/nod/lib/liblzma.a -Wl,--end-group"
         run: |
           "$PKG_ROOT/build-android.sh" --no-install --disc "$RUNNER_TEMP/disc"
           cp "$PKG_ROOT/AnimalParade.apk" "$GITHUB_WORKSPACE/AnimalParade.apk"
