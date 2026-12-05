@@ -96,8 +96,8 @@ jobs:
 
       - name: Prepare portable tools, precompiled archives, translator, and nodtool
         run: |
-          bash "$WIICOMPILED/Launcher/prepare-portable-tools.sh" --arch x64
-          bash "$WIICOMPILED/Launcher/Prepare-NativePrebuilt.sh" --arch x64
+          bash "$WIICOMPILED/Launcher/prepare-portable-tools.sh" --arch x86_64
+          bash "$WIICOMPILED/Launcher/Prepare-NativePrebuilt.sh" --arch x86_64
 
           dotnet publish "$WIICOMPILED/translator/src/Translator.Cli/Translator.Cli.csproj" \
             -c Release -r linux-x64 --self-contained true \
@@ -165,7 +165,7 @@ jobs:
           rm -rf "$PKG_ROOT"
           mkdir -p "$PKG_ROOT/Toolkit/translator" "$PKG_ROOT/Android/BuildWorkspace/projects" "$PKG_ROOT/Android/BuildWorkspace/Dependencies" "$PKG_ROOT/Android/platform-tools"
 
-          cp -a "$WIICOMPILED/Launcher/artifacts/portable-tools/toolchain-x64" "$PKG_ROOT/Toolkit/toolchain"
+          cp -a "$WIICOMPILED/Launcher/artifacts/portable-tools/toolchain-x86_64" "$PKG_ROOT/Toolkit/toolchain"
           cp "$PUBLISH/translator/Translator.Cli" "$PKG_ROOT/Toolkit/translator/"
           cp "$PUBLISH/nodtool" "$PKG_ROOT/Toolkit/nodtool"
 
