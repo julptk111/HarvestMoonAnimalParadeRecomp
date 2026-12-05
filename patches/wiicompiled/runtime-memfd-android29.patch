@@ -1,12 +1,11 @@
 diff --git a/runtime/src/guest_flat_memory.cpp b/runtime/src/guest_flat_memory.cpp
-index 06d1898..8fab304 100644
+index 06d1898..7d93a7a 100644
 --- a/runtime/src/guest_flat_memory.cpp
 +++ b/runtime/src/guest_flat_memory.cpp
-@@ -23,6 +23,31 @@
- #ifndef NOMINMAX
- #define NOMINMAX
+@@ -35,6 +35,30 @@
+ #include <unistd.h>
  #endif
-+
+ 
 +#include <cerrno>
 +#include <sys/mman.h>
 +#if defined(__ANDROID__) && __ANDROID_API__ < 30
@@ -31,10 +30,10 @@ index 06d1898..8fab304 100644
 +}
 +#endif
 +
- #ifndef WIN32_LEAN_AND_MEAN
- #define WIN32_LEAN_AND_MEAN
- #endif
-@@ -571,7 +596,7 @@ void Initialize(const std::vector<RegionRequest>& regions) {
+ namespace GuestFlat {
+ #if !defined(MKW_GUEST_FLAT_FIXED_PAGE_SIZE)
+ bool g_requiresCheckedAccess = false;
+@@ -571,7 +595,7 @@ void Initialize(const std::vector<RegionRequest>& regions) {
          // twice below (once here as the always-accessible host view, once per-region as the
          // guest view whose protection the fault handler controls), the same "one backing store,
          // two VA aliases" trick CreateFileMapping/MapViewOfFile(3) gives Windows.
