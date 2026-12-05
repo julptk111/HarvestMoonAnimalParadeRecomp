@@ -121,10 +121,43 @@ jobs:
           rustup target add aarch64-linux-android
           git clone --depth 1 --branch "$NOD_VERSION" https://github.com/encounter/nod.git "$RUNNER_TEMP/nod"
           bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android30-clang"
-          export CC_aarch64_linux_android="$bin/aarch64-linux-android30-clang"
-          export CXX_aarch64_linux_android="$bin/aarch64-linux-android30-clang++"
-          export AR_aarch64_linux_android="$bin/llvm-ar"
+          export CC="$bin/aarch64-linux-android30-clang"
+          export CXX="$bin/aarch64-linux-android30-clang++"
+          export AR="$bin/llvm-ar"
+          export RANLIB="$bin/llvm-ranlib"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC"
+          export CC_aarch64_linux_android="$CC"
+          export CXX_aarch64_linux_android="$CXX"
+          export AR_aarch64_linux_android="$AR"
+
+          DEPS_AARCH64="$RUNNER_TEMP/android-ext-libs"
+          mkdir -p "$DEPS_AARCH64/src" "$DEPS_AARCH64/lib" "$DEPS_AARCH64/include"
+
+          # Build libbz2.a
+          curl -fsSL "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz" -o "$DEPS_AARCH64/src/bzip2.tar.gz"
+          tar -xzf "$DEPS_AARCH64/src/bzip2.tar.gz" -C "$DEPS_AARCH64/src"
+          make -C "$DEPS_AARCH64/src/bzip2-1.0.8" -j"$(nproc)" CC="$CC" AR="$AR" RANLIB="$RANLIB" CFLAGS="-O2 -fPIC" libbz2.a
+          cp "$DEPS_AARCH64/src/bzip2-1.0.8/libbz2.a" "$DEPS_AARCH64/lib/"
+          cp "$DEPS_AARCH64/src/bzip2-1.0.8/bzlib.h" "$DEPS_AARCH64/include/"
+
+          # Build libzstd.a
+          curl -fsSL "https://github.com/facebook/zstd/releases/download/v1.5.6/zstd-1.5.6.tar.gz" -o "$DEPS_AARCH64/src/zstd.tar.gz"
+          tar -xzf "$DEPS_AARCH64/src/zstd.tar.gz" -C "$DEPS_AARCH64/src"
+          make -C "$DEPS_AARCH64/src/zstd-1.5.6/lib" -j"$(nproc)" CC="$CC" AR="$AR" RANLIB="$RANLIB" CFLAGS="-O2 -fPIC" libzstd.a
+          cp "$DEPS_AARCH64/src/zstd-1.5.6/lib/libzstd.a" "$DEPS_AARCH64/lib/"
+          cp "$DEPS_AARCH64/src/zstd-1.5.6/lib/zstd.h" "$DEPS_AARCH64/include/"
+
+          # Build liblzma.a (xz)
+          curl -fsSL "https://github.com/tukaani-project/xz/releases/download/v5.6.3/xz-5.6.3.tar.gz" -o "$DEPS_AARCH64/src/xz.tar.gz"
+          tar -xzf "$DEPS_AARCH64/src/xz.tar.gz" -C "$DEPS_AARCH64/src"
+          (
+            cd "$DEPS_AARCH64/src/xz-5.6.3"
+            ./configure --host=aarch64-linux-android --prefix="$DEPS_AARCH64" --enable-static --disable-shared --disable-doc --disable-scripts --with-pic
+            make -j"$(nproc)"
+            make install
+          )
+
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-L native=$DEPS_AARCH64/lib"
           cargo build --manifest-path "$RUNNER_TEMP/nod/Cargo.toml" --release --target aarch64-linux-android -p nod-ffi
           mkdir -p "$RUNNER_TEMP/nod-android/include" "$RUNNER_TEMP/nod-android/lib"
           cp "$RUNNER_TEMP/nod/nod-ffi/include/nod.h" "$RUNNER_TEMP/nod-android/include/"
