@@ -1,0 +1,67 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      main_dol_url:
+        description: "Direct URL to main.dol (optional if MAIN_DOL_B64 secret is set)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build AnimalParade.apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake p7zip-full
+
+      - name: Prepare disc stub with main.dol
+        env:
+          MAIN_DOL_B64: ${{ secrets.MAIN_DOL_B64 }}
+          MAIN_DOL_URL: ${{ inputs.main_dol_url }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/disc/sys" "$RUNNER_TEMP/disc/files"
+          if [[ -n "$MAIN_DOL_B64" ]]; then
+            echo "$MAIN_DOL_B64" | base64 -d > "$RUNNER_TEMP/disc/sys/main.dol"
+          elif [[ -n "$MAIN_DOL_URL" ]]; then
+            curl -fsSL "$MAIN_DOL_URL" -o "$RUNNER_TEMP/disc/sys/main.dol"
+          else
+            echo "Provide MAIN_DOL_B64 secret or main_dol_url input." >&2
+            exit 1
+          fi
+          sha256sum "$RUNNER_TEMP/disc/sys/main.dol"
+
+      - name: Run Android packaging script
+        run: |
+          chmod +x packaging/android/build-android.sh
+          ./packaging/android/build-android.sh --no-install --disc "$RUNNER_TEMP/disc"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AnimalParade-apk
+          path: packaging/android/AnimalParade.apk
+          if-no-files-found: error
+          retention-days: 14
