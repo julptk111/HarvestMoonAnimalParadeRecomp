@@ -158,9 +158,16 @@ jobs:
 
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-L native=$DEPS_AARCH64/lib"
           cargo build --manifest-path "$RUNNER_TEMP/nod/Cargo.toml" --release --target aarch64-linux-android -p nod-ffi
-          mkdir -p "$RUNNER_TEMP/nod-android/include" "$RUNNER_TEMP/nod-android/lib"
+          mkdir -p "$RUNNER_TEMP/nod-android/include" "$RUNNER_TEMP/nod-android/lib" "$RUNNER_TEMP/ar-merge"
           cp "$RUNNER_TEMP/nod/nod-ffi/include/nod.h" "$RUNNER_TEMP/nod-android/include/"
-          cp "$RUNNER_TEMP/nod/target/aarch64-linux-android/release/libnod.a" "$RUNNER_TEMP/nod-android/lib/"
+          cp "$RUNNER_TEMP/nod/target/aarch64-linux-android/release/libnod.a" "$RUNNER_TEMP/nod-android/lib/libnod.a"
+          (
+            cd "$RUNNER_TEMP/ar-merge"
+            "$AR" x "$DEPS_AARCH64/lib/libbz2.a"
+            "$AR" x "$DEPS_AARCH64/lib/liblzma.a"
+            "$AR" q "$RUNNER_TEMP/nod-android/lib/libnod.a" *.o
+            "$RANLIB" "$RUNNER_TEMP/nod-android/lib/libnod.a"
+          )
 
       - name: Build Android shell APK
         run: |
@@ -236,7 +243,6 @@ jobs:
 
       - name: Build AnimalParade.apk
         env:
-          CMAKE_SHARED_LINKER_FLAGS: "-Wl,--start-group $PKG_ROOT/Android/nod/lib/libbz2.a $PKG_ROOT/Android/nod/lib/liblzma.a -Wl,--end-group"
         run: |
           "$PKG_ROOT/build-android.sh" --no-install --disc "$RUNNER_TEMP/disc"
           cp "$PKG_ROOT/AnimalParade.apk" "$GITHUB_WORKSPACE/AnimalParade.apk"
