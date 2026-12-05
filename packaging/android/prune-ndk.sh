@@ -11,7 +11,7 @@ set -euo pipefail
 ndk=$1
 out=$2
 host=$3
-api=30
+api=29
 
 [[ -f "$ndk/build/cmake/android.toolchain.cmake" ]] || { echo "prune-ndk.sh: $ndk is not an NDK" >&2; exit 1; }
 rm -rf "$out"
