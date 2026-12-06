@@ -61,7 +61,7 @@ diff --git a/runtime/src/hle/input/touch_controls.cpp b/runtime/src/hle/input/to
      case SDL_EVENT_WINDOW_FOCUS_LOST:
      case SDL_EVENT_WILL_ENTER_BACKGROUND:
          ReleaseAll();
-@@ -475,6 +477,7 @@ void Draw(bool menuOpen) {
+@@ -477,6 +479,7 @@ void Draw(bool menuOpen) {
      g_screen.width = io.DisplaySize.x;
      g_screen.height = io.DisplaySize.y;
      g_screen.unit = std::min(g_screen.width, g_screen.height);
