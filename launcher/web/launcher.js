@@ -1275,11 +1275,17 @@ function bindPad(action, name) {
 // The page is drawn at 1280 x 752 and scaled to fill the window, in its middle when the window has
 // another shape (a phone's screen is wider).
 function fit() {
-  const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 752);
-  const left = Math.max(0, (window.innerWidth - 1280 * scale) / 2), top = Math.max(0, (window.innerHeight - 752 * scale) / 2);
+  const vv = window.visualViewport;
+  const vw = vv ? vv.width : window.innerWidth;
+  const vh = vv ? vv.height : window.innerHeight;
+  const scale = Math.min(vw / 1280, vh / 752);
+  const left = Math.max(0, (vw - 1280 * scale) / 2), top = Math.max(0, (vh - 752 * scale) / 2);
   $('stage').style.transform = 'translate(' + left + 'px,' + top + 'px) scale(' + scale + ')';
 }
 window.addEventListener('resize', fit);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', fit);
+}
 
 // ---------------------------------------------------------------------------------------------
 // Messages from the program.

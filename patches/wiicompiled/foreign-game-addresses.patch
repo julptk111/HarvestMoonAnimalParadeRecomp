@@ -9890,6 +9890,31 @@ index 6c2083a..c32fcea 100644
          controller_mapping_wizard::HandleSdlEvent(ev->sdl);
 +        // The on-screen controller's fingers (a touch screen; hle/input/touch_controls.h).
 +        TouchControls::HandleSdlEvent(ev->sdl);
++#if defined(__ANDROID__)
++        if (ev->sdl != nullptr) {
++            ImGuiIO& io = ImGui::GetIO();
++            io.FontGlobalScale = 1.25f;
++            if (g_overlayOpen) {
++                const float w = io.DisplaySize.x;
++                const float h = io.DisplaySize.y;
++                if (w > 0.0f && h > 0.0f) {
++                    if (ev->sdl->type == SDL_EVENT_FINGER_DOWN || ev->sdl->type == SDL_EVENT_FINGER_MOTION) {
++                        const float px = ev->sdl->tfinger.x * w;
++                        const float py = ev->sdl->tfinger.y * h;
++                        io.AddMousePosEvent(px, py);
++                        if (ev->sdl->type == SDL_EVENT_FINGER_DOWN) {
++                            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
++                        }
++                    } else if (ev->sdl->type == SDL_EVENT_FINGER_UP) {
++                        const float px = ev->sdl->tfinger.x * w;
++                        const float py = ev->sdl->tfinger.y * h;
++                        io.AddMousePosEvent(px, py);
++                        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
++                    }
++                }
++            }
++        }
++#endif
          if (g_rebind.active && (IsToggleKey(ev->sdl, SDL_SCANCODE_BACKSPACE) ||
                                  IsToggleKey(ev->sdl, SDL_SCANCODE_DELETE))) {
 -            CompleteRebind(g_rebind.kind == RebindKind::Controller ? PAD_NATIVE_BUTTON_DISABLED
