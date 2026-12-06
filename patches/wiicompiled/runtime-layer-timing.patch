@@ -1,0 +1,42 @@
+diff --git a/aurora-main b/aurora-main
+--- a/aurora-main
++++ b/aurora-main
+@@ -1 +1 @@
+-Subproject commit 33067e34a17ca680eb961d9e0f3d48ddb22a7d7f
++Subproject commit 33067e34a17ca680eb961d9e0f3d48ddb22a7d7f-dirty
+diff --git a/runtime/src/hle/animal_parade_loading.cpp b/runtime/src/hle/animal_parade_loading.cpp
+index 7309500..8ae564a 100644
+--- a/runtime/src/hle/animal_parade_loading.cpp
++++ b/runtime/src/hle/animal_parade_loading.cpp
+@@ -23,6 +23,7 @@
+ // A layer that set the 3D world's projection the last time it was drawn (VI_HLE_WorldProjections)
+ // counts as a 3D layer.
+ 
++#include <chrono>
+ #include "guest_abi/cpu_context.h"
+ #include "guest_abi/guest_region.h"
+ #include "guest_function_imports.h"
+@@ -81,7 +82,23 @@ extern "C" void AnimalParadeDrawLayer(CpuContext* ctx) {
+         return;
+     }
+     const uint32_t before = VI_HLE_WorldProjections();
++    const auto timingStart = std::chrono::steady_clock::now();
+     GuestFunctions::BaseTranslation(0x80064520u)(ctx);
++    {
++        static std::map<uint32_t, std::pair<double, int>> s_timing;
++        static int s_timingCalls = 0;
++        auto& e = s_timing[layer];
++        e.first += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - timingStart).count();
++        e.second++;
++        if (++s_timingCalls >= 600) {
++            for (const auto& kv : s_timing) {
++                RT_LOG(RT_TAG_VI) << "[layer-timing] layer 0x" << std::hex << kv.first << std::dec << ": "
++                                  << kv.second.first / kv.second.second << " ms/call, calls " << kv.second.second << std::endl;
++            }
++            s_timing.clear();
++            s_timingCalls = 0;
++        }
++    }
+     if (hasList) {
+         g_worldLayers[layer] = VI_HLE_WorldProjections() != before;
+     }

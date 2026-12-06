@@ -1,0 +1,43 @@
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+index d08aa8d..c183707 100644
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -167,8 +167,14 @@ uint32_t clamp_scissor_coord(double value, uint32_t maximum) noexcept {
+   return static_cast<uint32_t>(std::clamp(value, 0.0, static_cast<double>(maximum)));
+ }
+ 
+-void set_present_viewport(const wgpu::RenderPassEncoder& pass, const gfx::Viewport& viewport, uint32_t surfaceWidth,
++void set_present_viewport(const wgpu::RenderPassEncoder& pass, const gfx::Viewport& fullViewport, uint32_t surfaceWidth,
+                           uint32_t surfaceHeight) noexcept {
++  constexpr float kScreenScale = 0.8f;
++  gfx::Viewport viewport = fullViewport;
++  viewport.width = fullViewport.width * kScreenScale;
++  viewport.height = fullViewport.height * kScreenScale;
++  viewport.left = fullViewport.left + (fullViewport.width - viewport.width) * 0.5f;
++  viewport.top = fullViewport.top + (fullViewport.height - viewport.height) * 0.5f;
+   pass.SetViewport(viewport.left, viewport.top, viewport.width, viewport.height, viewport.znear, viewport.zfar);
+   const auto scissorX = clamp_scissor_coord(std::floor(viewport.left), surfaceWidth);
+   const auto scissorY = clamp_scissor_coord(std::floor(viewport.top), surfaceHeight);
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+index 50902e9..75427c7 100644
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -568,17 +568,7 @@ void set_logical_viewport(const gfx::Viewport& viewport) noexcept {
+     g_gxState.dirty |= DirtyUniform;
+   }
+   g_gxState.logicalViewport = viewport;
+-  {
+-    constexpr float kScreenScale = 0.8f;
+-    auto scaledVp = mapped_render_viewport();
+-    const float newW = scaledVp.width * kScreenScale;
+-    const float newH = scaledVp.height * kScreenScale;
+-    scaledVp.left += (scaledVp.width - newW) * 0.5f;
+-    scaledVp.top += (scaledVp.height - newH) * 0.5f;
+-    scaledVp.width = newW;
+-    scaledVp.height = newH;
+-    set_render_viewport(scaledVp);
+-  }
++  set_render_viewport(mapped_render_viewport());
+   // With wide picture the scissor depends on whether the viewport is the whole frame.
+   if (has_scissor_offset() || g_gxState.wideGameAspect > 0.f) {
+     set_render_scissor(mapped_render_scissor());
