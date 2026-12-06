@@ -918,7 +918,7 @@ index ea5a12b..44efd6a 100644
  
  inline bool IsSupportedResolutionMultiplier(float value) {
 -    static constexpr std::array values{0.0f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f};
-+    static constexpr std::array values{0.0f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f};
++    static constexpr std::array values{0.0f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f};
      return std::find(values.begin(), values.end(), value) != values.end();
  }
  
@@ -7819,14 +7819,135 @@ index 0000000..ae75169
 +}
 +
 +float CenterX(const Control& c, const Screen& s) {
-+    return c.fx * s.width + c.ux * s.unit;
++    return c.fx * s.width + (c.ux + CustomControlPos(c).dx) * s.unit;
 +}
 +float CenterY(const Control& c, const Screen& s) {
-+    return c.fy * s.height + c.uy * s.unit;
++    return c.fy * s.height + (c.uy + CustomControlPos(c).dy) * s.unit;
 +}
 +
 +// The control a finger landing at (x, y) belongs to: the nearest one it is within reach of.
-+int ControlAt(float x, float y, const Screen& s) {
++uint32_t ParseButtonToken(const std::string& tok) {
++    if (tok == "LEFT" || tok == "PADLEFT") return kPadLeft;
++    if (tok == "RIGHT" || tok == "PADRIGHT") return kPadRight;
++    if (tok == "DOWN" || tok == "PADDOWN") return kPadDown;
++    if (tok == "UP" || tok == "PADUP") return kPadUp;
++    if (tok == "Z" || tok == "PADZ") return kPadZ;
++    if (tok == "R" || tok == "PADR") return kPadR;
++    if (tok == "L" || tok == "PADL") return kPadL;
++    if (tok == "A" || tok == "PADA") return kPadA;
++    if (tok == "B" || tok == "PADB") return kPadB;
++    if (tok == "X" || tok == "PADX") return kPadX;
++    if (tok == "Y" || tok == "PADY") return kPadY;
++    if (tok == "START" || tok == "PLUS" || tok == "PADSTART") return kPadStart;
++    return 0;
++}
++
++struct CustomPosOffset {
++    float dx = 0.0f;
++    float dy = 0.0f;
++};
++
++struct CustomTouchConfig {
++    float globalScale = 1.0f;
++    std::map<std::string, float> perLabelScale;
++    std::map<std::string, uint32_t> perLabelButtons;
++    std::map<std::string, CustomPosOffset> perLabelPos;
++};
++
++const CustomTouchConfig& LoadCustomTouchConfig() {
++    static const CustomTouchConfig cfg = []() {
++        CustomTouchConfig out;
++        const char* paths[] = {"touch_controls.ini", "UserData/touch_controls.ini", "/sdcard/touch_controls.ini"};
++        for (const char* path : paths) {
++            FILE* fp = std::fopen(path, "rb");
++            if (!fp) continue;
++            char buf[512];
++            while (std::fgets(buf, sizeof(buf), fp)) {
++                std::string line(buf);
++                while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ')) line.pop_back();
++                size_t first = line.find_first_not_of(" \t");
++                if (first == std::string::npos) continue;
++                line = line.substr(first);
++                if (line.empty() || line[0] == '#' || line[0] == ';') continue;
++                size_t eq = line.find('=');
++                if (eq == std::string::npos) continue;
++                std::string key = line.substr(0, eq);
++                std::string val = line.substr(eq + 1);
++                for (char& ch : key) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++                if (key == "scale") {
++                    try {
++                        float v = std::stof(val);
++                        if (v > 0.2f && v < 4.0f) out.globalScale = v;
++                    } catch (...) {}
++                } else if (key.size() > 6 && key.substr(key.size() - 6) == "_scale") {
++                    std::string label = key.substr(0, key.size() - 6);
++                    try {
++                        float v = std::stof(val);
++                        if (v > 0.2f && v < 4.0f) out.perLabelScale[label] = v;
++                    } catch (...) {}
++                } else if (key.size() > 3 && key.substr(key.size() - 3) == "_dx") {
++                    std::string label = key.substr(0, key.size() - 3);
++                    try {
++                        float v = std::stof(val);
++                        if (v >= -1.5f && v <= 1.5f) out.perLabelPos[label].dx = v;
++                    } catch (...) {}
++                } else if (key.size() > 3 && key.substr(key.size() - 3) == "_dy") {
++                    std::string label = key.substr(0, key.size() - 3);
++                    try {
++                        float v = std::stof(val);
++                        if (v >= -1.5f && v <= 1.5f) out.perLabelPos[label].dy = v;
++                    } catch (...) {}
++                } else {
++                    uint32_t mask = 0;
++                    size_t start = 0;
++                    while (start <= val.size()) {
++                        size_t sep = val.find_first_of("+|,", start);
++                        std::string tok = (sep == std::string::npos) ? val.substr(start) : val.substr(start, sep - start);
++                        for (char& ch : tok) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
++                        mask |= ParseButtonToken(tok);
++                        if (sep == std::string::npos) break;
++                        start = sep + 1;
++                    }
++                    out.perLabelButtons[key] = mask;
++                }
++            }
++            std::fclose(fp);
++            break;
++        }
++        return out;
++    }();
++    return cfg;
++}
++
++float CustomControlScale(const Control& c) {
++    const auto& cfg = LoadCustomTouchConfig();
++    std::string lbl = c.label ? c.label : "";
++    for (char& ch : lbl) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++    float s = cfg.globalScale;
++    auto it = cfg.perLabelScale.find(lbl);
++    if (it != cfg.perLabelScale.end()) s *= it->second;
++    return s;
++}
++
++uint32_t CustomButtonMask(const Control& c) {
++    const auto& cfg = LoadCustomTouchConfig();
++    std::string lbl = c.label ? c.label : "";
++    for (char& ch : lbl) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++    auto it = cfg.perLabelButtons.find(lbl);
++    if (it != cfg.perLabelButtons.end()) return it->second;
++    return c.buttons;
++}
++
++CustomPosOffset CustomControlPos(const Control& c) {
++    const auto& cfg = LoadCustomTouchConfig();
++    std::string lbl = c.label ? c.label : "";
++    for (char& ch : lbl) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++    auto it = cfg.perLabelPos.find(lbl);
++    if (it != cfg.perLabelPos.end()) return it->second;
++    return {};
++}
++
+++int ControlAt(float x, float y, const Screen& s) {
 +    int best = kPointer;
 +    float bestDistance = 0;
 +    for (int i = 0; i < kControlCount; ++i) {
@@ -7835,7 +7956,7 @@ index 0000000..ae75169
 +        const float dy = y - CenterY(c, s);
 +        // L and R are wide: measure across them as if they were round.
 +        const float distance = std::sqrt((c.wide ? dx * dx / 4 : dx * dx) + dy * dy) / s.unit;
-+        if (distance <= c.hitRadius && (best == kPointer || distance < bestDistance)) {
++        if (distance <= c.hitRadius * CustomControlScale(c) && (best == kPointer || distance < bestDistance)) {
 +            best = i;
 +            bestDistance = distance;
 +        }
@@ -7846,7 +7967,7 @@ index 0000000..ae75169
 +// A stick's push from -1 to 1 on each side (up is positive), as far as the finger is from the
 +// stick's middle, at most a full push.
 +void StickPush(const Finger& f, const Control& c, const Screen& s, float& x, float& y) {
-+    const float range = c.radius * s.unit;
++    const float range = c.radius * CustomControlScale(c) * s.unit;
 +    x = (f.x - CenterX(c, s)) / range;
 +    y = -(f.y - CenterY(c, s)) / range;
 +    const float length = std::sqrt(x * x + y * y);
@@ -7857,8 +7978,8 @@ index 0000000..ae75169
 +}
 +
 +uint32_t DPadButtons(const Finger& f, const Control& c, const Screen& s) {
-+    const float dx = (f.x - CenterX(c, s)) / (c.radius * s.unit);
-+    const float dy = (f.y - CenterY(c, s)) / (c.radius * s.unit);
++    const float dx = (f.x - CenterX(c, s)) / (c.radius * CustomControlScale(c) * s.unit);
++    const float dy = (f.y - CenterY(c, s)) / (c.radius * CustomControlScale(c) * s.unit);
 +    // A direction counts once the finger is a third of the way out on that side, so the diagonals
 +    // are between two arms.
 +    constexpr float kThreshold = 0.33f;
@@ -7967,7 +8088,7 @@ index 0000000..ae75169
 +        const Control& c = kControls[f.control];
 +        switch (c.kind) {
 +        case Kind::Button:
-+            state.buttons |= c.buttons;
++            state.buttons |= CustomButtonMask(c);
 +            break;
 +        case Kind::DPad:
 +            state.buttons |= DPadButtons(f, c, g_screen);
@@ -8096,7 +8217,7 @@ index 0000000..ae75169
 +            continue;
 +        }
 +        const ImVec2 middle(CenterX(c, s), CenterY(c, s));
-+        const float r = c.radius * s.unit;
++        const float r = c.radius * CustomControlScale(c) * s.unit;
 +        switch (c.kind) {
 +        case Kind::Menu: {
 +            draw->AddCircleFilled(middle, r, held[i] ? fillHeld : fill);

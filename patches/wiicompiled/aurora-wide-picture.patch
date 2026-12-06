@@ -530,7 +530,17 @@ index e373bf0..75427c7 100644
 @@ -433,7 +569,8 @@ void set_logical_viewport(const gfx::Viewport& viewport) noexcept {
    }
    g_gxState.logicalViewport = viewport;
-   set_render_viewport(mapped_render_viewport());
+   {
+    constexpr float kScreenScale = 0.8f;
+    auto scaledVp = mapped_render_viewport();
+    const float newW = scaledVp.width * kScreenScale;
+    const float newH = scaledVp.height * kScreenScale;
+    scaledVp.left += (scaledVp.width - newW) * 0.5f;
+    scaledVp.top += (scaledVp.height - newH) * 0.5f;
+    scaledVp.width = newW;
+    scaledVp.height = newH;
+    set_render_viewport(scaledVp);
+  }
 -  if (has_scissor_offset()) {
 +  // With wide picture the scissor depends on whether the viewport is the whole frame.
 +  if (has_scissor_offset() || g_gxState.wideGameAspect > 0.f) {
