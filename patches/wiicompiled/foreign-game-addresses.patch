@@ -7696,7 +7696,7 @@ new file mode 100644
 index 0000000..ae75169
 --- /dev/null
 +++ b/runtime/src/hle/input/touch_controls.cpp
-@@ -0,0 +1,478 @@
+@@ -0,0 +1,604 @@
 +// The on-screen controller (touch_controls.h).
 +//
 +// Every finger that comes down is given to the control under it and stays with that control until
