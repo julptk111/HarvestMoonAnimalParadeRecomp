@@ -7947,13 +7947,135 @@ index 0000000..ae75169
 +    return {};
 +}
 +
+++uint32_t ParseButtonToken(const std::string& tok) {
++    if (tok == "LEFT" || tok == "PADLEFT") return kPadLeft;
++    if (tok == "RIGHT" || tok == "PADRIGHT") return kPadRight;
++    if (tok == "DOWN" || tok == "PADDOWN") return kPadDown;
++    if (tok == "UP" || tok == "PADUP") return kPadUp;
++    if (tok == "Z" || tok == "PADZ") return kPadZ;
++    if (tok == "R" || tok == "PADR") return kPadR;
++    if (tok == "L" || tok == "PADL") return kPadL;
++    if (tok == "A" || tok == "PADA") return kPadA;
++    if (tok == "B" || tok == "PADB") return kPadB;
++    if (tok == "X" || tok == "PADX") return kPadX;
++    if (tok == "Y" || tok == "PADY") return kPadY;
++    if (tok == "START" || tok == "PLUS" || tok == "PADSTART") return kPadStart;
++    return 0;
++}
++
++struct CustomPosOffset {
++    float dx = 0.0f;
++    float dy = 0.0f;
++};
++
++struct CustomTouchConfig {
++    float globalScale = 1.0f;
++    std::map<std::string, float> perLabelScale;
++    std::map<std::string, uint32_t> perLabelButtons;
++    std::map<std::string, CustomPosOffset> perLabelPos;
++};
++
++const CustomTouchConfig& LoadCustomTouchConfig() {
++    static const CustomTouchConfig cfg = []() {
++        CustomTouchConfig out;
++        const char* paths[] = {"touch_controls.ini", "UserData/touch_controls.ini", "/sdcard/touch_controls.ini"};
++        for (const char* path : paths) {
++            FILE* fp = std::fopen(path, "rb");
++            if (!fp) continue;
++            char buf[512];
++            while (std::fgets(buf, sizeof(buf), fp)) {
++                std::string line(buf);
++                while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ')) line.pop_back();
++                size_t first = line.find_first_not_of(" \t");
++                if (first == std::string::npos) continue;
++                line = line.substr(first);
++                if (line.empty() || line[0] == '#' || line[0] == ';') continue;
++                size_t eq = line.find('=');
++                if (eq == std::string::npos) continue;
++                std::string key = line.substr(0, eq);
++                std::string val = line.substr(eq + 1);
++                for (char& ch : key) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++                if (key == "scale") {
++                    try {
++                        float v = std::stof(val);
++                        if (v > 0.2f && v < 4.0f) out.globalScale = v;
++                    } catch (...) {}
++                } else if (key.size() > 6 && key.substr(key.size() - 6) == "_scale") {
++                    std::string label = key.substr(0, key.size() - 6);
++                    try {
++                        float v = std::stof(val);
++                        if (v > 0.2f && v < 4.0f) out.perLabelScale[label] = v;
++                    } catch (...) {}
++                } else if (key.size() > 3 && key.substr(key.size() - 3) == "_dx") {
++                    std::string label = key.substr(0, key.size() - 3);
++                    try {
++                        float v = std::stof(val);
++                        if (v >= -1.5f && v <= 1.5f) out.perLabelPos[label].dx = v;
++                    } catch (...) {}
++                } else if (key.size() > 3 && key.substr(key.size() - 3) == "_dy") {
++                    std::string label = key.substr(0, key.size() - 3);
++                    try {
++                        float v = std::stof(val);
++                        if (v >= -1.5f && v <= 1.5f) out.perLabelPos[label].dy = v;
++                    } catch (...) {}
++                } else {
++                    uint32_t mask = 0;
++                    size_t start = 0;
++                    while (start <= val.size()) {
++                        size_t sep = val.find_first_of("+|,", start);
++                        std::string tok = (sep == std::string::npos) ? val.substr(start) : val.substr(start, sep - start);
++                        for (char& ch : tok) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
++                        mask |= ParseButtonToken(tok);
++                        if (sep == std::string::npos) break;
++                        start = sep + 1;
++                    }
++                    out.perLabelButtons[key] = mask;
++                }
++            }
++            std::fclose(fp);
++            break;
++        }
++        return out;
++    }();
++    return cfg;
++}
++
++float CustomControlScale(const Control& c) {
++    const auto& cfg = LoadCustomTouchConfig();
++    std::string lbl = c.label ? c.label : "";
++    for (char& ch : lbl) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++    float s = cfg.globalScale;
++    auto it = cfg.perLabelScale.find(lbl);
++    if (it != cfg.perLabelScale.end()) s *= it->second;
++    return s;
++}
++
++uint32_t CustomButtonMask(const Control& c) {
++    const auto& cfg = LoadCustomTouchConfig();
++    std::string lbl = c.label ? c.label : "";
++    for (char& ch : lbl) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++    auto it = cfg.perLabelButtons.find(lbl);
++    if (it != cfg.perLabelButtons.end()) return it->second;
++    return c.buttons;
++}
++
++CustomPosOffset CustomControlPos(const Control& c) {
++    const auto& cfg = LoadCustomTouchConfig();
++    std::string lbl = c.label ? c.label : "";
++    for (char& ch : lbl) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++    auto it = cfg.perLabelPos.find(lbl);
++    if (it != cfg.perLabelPos.end()) return it->second;
++    return {};
++}
++
 ++int ControlAt(float x, float y, const Screen& s) {
 +    int best = kPointer;
 +    float bestDistance = 0;
 +    for (int i = 0; i < kControlCount; ++i) {
 +        const Control& c = kControls[i];
-+        const float dx = x - CenterX(c, s);
-+        const float dy = y - CenterY(c, s);
++        const auto pos = CustomControlPos(c);
++        const float dx = x - (CenterX(c, s) + pos.dx * s.unit);
++        const float dy = y - (CenterY(c, s) + pos.dy * s.unit);
 +        // L and R are wide: measure across them as if they were round.
 +        const float distance = std::sqrt((c.wide ? dx * dx / 4 : dx * dx) + dy * dy) / s.unit;
 +        if (distance <= c.hitRadius * CustomControlScale(c) && (best == kPointer || distance < bestDistance)) {
