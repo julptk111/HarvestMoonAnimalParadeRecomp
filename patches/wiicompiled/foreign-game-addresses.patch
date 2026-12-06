@@ -7819,10 +7819,10 @@ index 0000000..ae75169
 +}
 +
 +float CenterX(const Control& c, const Screen& s) {
-+    return c.fx * s.width + (c.ux + CustomControlPos(c).dx) * s.unit;
++    return c.fx * s.width + c.ux * s.unit;
 +}
 +float CenterY(const Control& c, const Screen& s) {
-+    return c.fy * s.height + (c.uy + CustomControlPos(c).dy) * s.unit;
++    return c.fy * s.height + c.uy * s.unit;
 +}
 +
 +// The control a finger landing at (x, y) belongs to: the nearest one it is within reach of.
