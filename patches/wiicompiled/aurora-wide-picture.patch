@@ -527,20 +527,21 @@ index e373bf0..75427c7 100644
  
    const auto mappedLeft = std::clamp(static_cast<int32_t>(std::floor(left)), 0, static_cast<int32_t>(targetWidth));
    const auto mappedTop = std::clamp(static_cast<int32_t>(std::floor(top)), 0, static_cast<int32_t>(targetHeight));
-@@ -433,7 +569,8 @@ void set_logical_viewport(const gfx::Viewport& viewport) noexcept {
+@@ -433,7 +569,18 @@ void set_logical_viewport(const gfx::Viewport& viewport) noexcept {
    }
    g_gxState.logicalViewport = viewport;
-   {
-    constexpr float kScreenScale = 0.8f;
-    auto scaledVp = mapped_render_viewport();
-    const float newW = scaledVp.width * kScreenScale;
-    const float newH = scaledVp.height * kScreenScale;
-    scaledVp.left += (scaledVp.width - newW) * 0.5f;
-    scaledVp.top += (scaledVp.height - newH) * 0.5f;
-    scaledVp.width = newW;
-    scaledVp.height = newH;
-    set_render_viewport(scaledVp);
-  }
+-  set_render_viewport(mapped_render_viewport());
++  {
++    constexpr float kScreenScale = 0.8f;
++    auto scaledVp = mapped_render_viewport();
++    const float newW = scaledVp.width * kScreenScale;
++    const float newH = scaledVp.height * kScreenScale;
++    scaledVp.left += (scaledVp.width - newW) * 0.5f;
++    scaledVp.top += (scaledVp.height - newH) * 0.5f;
++    scaledVp.width = newW;
++    scaledVp.height = newH;
++    set_render_viewport(scaledVp);
++  }
 -  if (has_scissor_offset()) {
 +  // With wide picture the scissor depends on whether the viewport is the whole frame.
 +  if (has_scissor_offset() || g_gxState.wideGameAspect > 0.f) {
