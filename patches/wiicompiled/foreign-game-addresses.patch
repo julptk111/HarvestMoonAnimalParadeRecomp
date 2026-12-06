@@ -9884,7 +9884,7 @@ index 6c2083a..c32fcea 100644
      const ImGuiStyle& style = ImGui::GetStyle();
      const float hideWidth = ImGui::CalcTextSize("Hide (F10)").x + style.FramePadding.x * 2.0f;
      const float exitWidth = ImGui::CalcTextSize("X").x + style.FramePadding.x * 2.0f;
-@@ -1658,11 +1888,17 @@ void HandleEvents(const AuroraEvent* events) noexcept {
+@@ -1658,11 +1888,42 @@ void HandleEvents(const AuroraEvent* events) noexcept {
              continue;
          }
          controller_mapping_wizard::HandleSdlEvent(ev->sdl);
