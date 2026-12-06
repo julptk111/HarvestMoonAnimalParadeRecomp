@@ -9891,23 +9891,23 @@ index 6c2083a..c32fcea 100644
 +        // The on-screen controller's fingers (a touch screen; hle/input/touch_controls.h).
 +        TouchControls::HandleSdlEvent(ev->sdl);
 +#if defined(__ANDROID__)
-+        if (ev->sdl != nullptr) {
++        {
 +            ImGuiIO& io = ImGui::GetIO();
 +            io.FontGlobalScale = 1.25f;
-+            if (g_overlayOpen) {
++            if (g_topBarVisible) {
 +                const float w = io.DisplaySize.x;
 +                const float h = io.DisplaySize.y;
 +                if (w > 0.0f && h > 0.0f) {
-+                    if (ev->sdl->type == SDL_EVENT_FINGER_DOWN || ev->sdl->type == SDL_EVENT_FINGER_MOTION) {
-+                        const float px = ev->sdl->tfinger.x * w;
-+                        const float py = ev->sdl->tfinger.y * h;
++                    if (ev->sdl.type == SDL_EVENT_FINGER_DOWN || ev->sdl.type == SDL_EVENT_FINGER_MOTION) {
++                        const float px = ev->sdl.tfinger.x * w;
++                        const float py = ev->sdl.tfinger.y * h;
 +                        io.AddMousePosEvent(px, py);
-+                        if (ev->sdl->type == SDL_EVENT_FINGER_DOWN) {
++                        if (ev->sdl.type == SDL_EVENT_FINGER_DOWN) {
 +                            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
 +                        }
-+                    } else if (ev->sdl->type == SDL_EVENT_FINGER_UP) {
-+                        const float px = ev->sdl->tfinger.x * w;
-+                        const float py = ev->sdl->tfinger.y * h;
++                    } else if (ev->sdl.type == SDL_EVENT_FINGER_UP) {
++                        const float px = ev->sdl.tfinger.x * w;
++                        const float py = ev->sdl.tfinger.y * h;
 +                        io.AddMousePosEvent(px, py);
 +                        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 +                    }
